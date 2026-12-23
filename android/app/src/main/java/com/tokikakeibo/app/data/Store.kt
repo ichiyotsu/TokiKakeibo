@@ -211,3 +211,39 @@ object CsvExport {
         return sb.toString()
     }
 }
+
+/** Versioned, device-local backup, independent of the CSV transaction export. */
+object LocalBackup {
+    fun encode(state: KakeiboState): String = JSONObject().apply {
+        put("format", "TokiKakeibo-backup")
+        put("version", 1)
+        put("state", JSONObject(KakeiboJson.encode(state)))
+    }.toString(2)
+
+    fun decode(text: String): KakeiboState {
+        val root = JSONObject(text)
+        require(root.getString("format") == "TokiKakeibo-backup" && root.getInt("version") == 1)
+        val state = root.getJSONObject("state")
+        listOf("transactions", "accounts", "categories", "goals", "loans", "recurring").forEach { state.getJSONArray(it) }
+        state.getJSONObject("budget")
+        val decoded = KakeiboJson.decode(state.toString())
+        require(decoded.seeded)
+        require(decoded.accounts.map { it.id }.distinct().size == decoded.accounts.size)
+        require(decoded.categories.map { it.id }.distinct().size == decoded.categories.size)
+        require(decoded.transactions.map { it.id }.distinct().size == decoded.transactions.size)
+        require(decoded.goals.map { it.id }.distinct().size == decoded.goals.size)
+        require(decoded.loans.map { it.id }.distinct().size == decoded.loans.size)
+        require(decoded.recurring.map { it.id }.distinct().size == decoded.recurring.size)
+        val accountIds = decoded.accounts.map { it.id }.toSet()
+        require(decoded.transactions.all { it.amountCents > 0 && it.accountId in accountIds &&
+            (it.type != TxType.TRANSFER || (it.toAccountId != null && it.toAccountId in accountIds && it.toAccountId != it.accountId)) })
+        require(decoded.accounts.all { it.currency in SUPPORTED_CURRENCIES })
+        require(decoded.recurring.all { it.amountCents > 0 && it.type != TxType.TRANSFER && it.accountId in accountIds })
+        require(decoded.goals.all { it.targetCents > 0 && it.savedCents >= 0 })
+        require(decoded.loans.all { it.amountCents > 0 && it.settledCents in 0..it.amountCents })
+        require(decoded.defaultCurrency in SUPPORTED_CURRENCIES)
+        require(decoded.budget.periodStartDay in 1..28)
+        require(decoded.budget.totalLimitCents >= 0 && decoded.budget.categoryLimits.values.all { it >= 0 })
+        return decoded
+    }
+}

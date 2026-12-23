@@ -3,6 +3,8 @@ package com.tokikakeibo.app
 import com.tokikakeibo.app.data.Account
 import com.tokikakeibo.app.data.BudgetConfig
 import com.tokikakeibo.app.data.Goal
+import com.tokikakeibo.app.data.LocalBackup
+import com.tokikakeibo.app.data.defaultState
 import com.tokikakeibo.app.data.KakeiboJson
 import com.tokikakeibo.app.data.KakeiboLogic
 import com.tokikakeibo.app.data.KakeiboState
@@ -196,5 +198,42 @@ class KakeiboLogicTest {
         )
         val restored = KakeiboJson.decode(KakeiboJson.encode(state))
         assertEquals(state, restored)
+    }
+    @Test
+    fun localBackupRoundTripAndRejectsInvalidFiles() {
+        val state = defaultState().copy(accounts = listOf(cash), transactions = listOf(tx(TxType.EXPENSE, 125)))
+        assertEquals(state, LocalBackup.decode(LocalBackup.encode(state)))
+        assertTrue(runCatching { LocalBackup.decode("{}") }.isFailure)
+        assertTrue(runCatching { LocalBackup.decode(LocalBackup.encode(state).replace("\"version\": 1", "\"version\": 2")) }.isFailure)
+    }
+
+    @Test
+    fun amountInputUsesExactCents() {
+        assertEquals(101L, parseAmountToCents("1.01"))
+        assertEquals(null, parseAmountToCents("1.001"))
+        assertEquals(null, parseAmountToCents("NaN"))
+        assertEquals(null, parseAmountToCents("Infinity"))
+        assertEquals(null, parseAmountToCents("92233720368547758.08"))
+    }
+    @Test
+    fun budgetPaceDoesNotOverflowOnLargeAmount() {
+        val start = LocalDate.of(2026, 11, 1)
+        val end = start.plusMonths(1)
+        assertEquals(Long.MAX_VALUE, KakeiboLogic.paceExpected(Long.MAX_VALUE, start, end, end))
+        assertTrue(formatMoney(Long.MIN_VALUE, "USD").endsWith(".08"))
+    }
+
+    @Test
+    fun orphanRecurringDoesNotGenerateTransactions() {
+        val missing = Recurring(accountId = "deleted-account", amountCents = 100, nextDue = LocalDate.of(2026, 11, 1))
+        val state = defaultState().copy(recurring = listOf(missing))
+        assertTrue(KakeiboLogic.generateDueRecurring(state, LocalDate.of(2026, 11, 2)) === state)
+    }
+
+    @Test
+    fun backupRejectsInvalidTransferAndOrphanAccount() {
+        val state = defaultState().copy(accounts = listOf(cash))
+        assertTrue(runCatching { LocalBackup.decode(LocalBackup.encode(state.copy(transactions = listOf(tx(TxType.EXPENSE, 100, accountId = "missing"))))) }.isFailure)
+        assertTrue(runCatching { LocalBackup.decode(LocalBackup.encode(state.copy(transactions = listOf(tx(TxType.TRANSFER, 100, toAccountId = "a1"))))) }.isFailure)
     }
 }

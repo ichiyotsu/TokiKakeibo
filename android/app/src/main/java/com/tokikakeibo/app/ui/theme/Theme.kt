@@ -32,7 +32,7 @@ val LocalDarkTheme = staticCompositionLocalOf { true }
 val TokiFontFamily = FontFamily(Font(R.font.inter), Font(R.font.noto_sans_sc))
 
 private fun Typography.withTokiType(family: FontFamily): Typography {
-    // TokiUI 0.2.0-beta1：标题 Bold、正文 Regular。
+    // Codesign Beta：标题 Bold、正文 Regular。
     fun TextStyle.title() = copy(fontFamily = family, fontWeight = FontWeight.Bold)
     fun TextStyle.body() = copy(fontFamily = family, fontWeight = FontWeight.Normal)
     return Typography(
@@ -47,7 +47,7 @@ private fun Typography.withTokiType(family: FontFamily): Typography {
 private fun hex(value: String): Color = Color(android.graphics.Color.parseColor(value))
 
 /**
- * TokiUI 0.2.0-beta1 的 12 个语义色角色 → Material3 ColorScheme。
+ * Codesign Beta 的 12 个语义色角色 → Material3 ColorScheme。
  * 色值只从 tokens JSON 来，不在 Kotlin 里另写一套色板。
  */
 private fun tokensToScheme(tokens: SemanticTokens, dark: Boolean) =
@@ -108,8 +108,6 @@ fun TokiKakeiboTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -
         tokens?.let { tokensToScheme(it, dark) }
             ?: if (dark) darkColorScheme() else lightColorScheme()
     }
-    // Touch the capability object before any Haze node is created.
-    TokiBlurCapability.canSampleInWindow
     // MaterialExpressiveTheme does not provide LocalContentColor: bare Text()
     // would default to black and vanish on dark backgrounds. Provide the
     // theme's onBackground here, as TokiStudio 0.1.10-aligned apps do.

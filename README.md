@@ -8,11 +8,11 @@ Toki 系列记账应用（Android 先行）。本地优先：所有账目数据�
 
 ## 设计
 
-界面按 **TokiUI 0.2.0-beta1** 语义规范与 **TokiMusicUI** 设计标准实现：
+界面按 **Codesign Beta** 共享语义规范与 Android 原生 Material 3 Expressive 实现：
 
 - Material 3 Expressive + TokiUI 语义色板（`android/tokiui/` 为 TokiUI 快照，色值只从 token JSON 读取）
-- 强档 Haze 磨砂玻璃（32dp 模糊 + 45% veil）只用于顶部标题栏与悬浮底栏
-- 底栏为纯图标固定尺寸项 + 中性灰紫选中 pill（深色 #54545F / 浅色 #D9D6E2），中央是突出的「记一笔」按钮
+- 原生 Scaffold、TopAppBar、NavigationBar 与独立「记一笔」FAB，遵循系统窗口安全区域，无装饰性玻璃
+- 原生 ListItem / IconButton / AlertDialog，保留分组间距、图标与语义色
 - 页边距 24dp，圆角阶梯 4 / 8 / 12 / 16 / 28dp
 - 字体 Inter + Noto Sans SC（内置），根节点提供 LocalContentColor
 - 默认深色，可切换浅色 / 跟随系统
@@ -30,6 +30,9 @@ Toki 系列记账应用（Android 先行）。本地优先：所有账目数据�
 - **统计**：本月支出分类环形图 + 近 6 个月收支趋势
 - **首页总览**：净资产、本月收入 / 支出 / 结余、预算进度、即将到期账单、最近流水
 - **我的**：账户与分类管理、主题与默认币种设置、流水 CSV 导出（系统文件选择器保存）、关于页（版本与更新检查占位，正式版将读取 GitHub Releases `ichiyotsu/TokiKakeibo`）
+
+- **本地完整备份**：通过系统文件选择器导出带版本号的 JSON；导入前验证格式、展示账本数量并确认替换。文件包含个人财务数据，请自行保存至可信位置。
+- 金额输入精确到分，拒绝无效小数、非有限值和超出整数存储范围的金额。
 
 ## 路线图
 

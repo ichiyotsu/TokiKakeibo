@@ -77,7 +77,9 @@ object KakeiboLogic {
     fun paceExpected(limitCents: Long, start: LocalDate, endExclusive: LocalDate, today: LocalDate): Long {
         val totalDays = java.time.temporal.ChronoUnit.DAYS.between(start, endExclusive).coerceAtLeast(1)
         val elapsed = java.time.temporal.ChronoUnit.DAYS.between(start, today.plusDays(1)).coerceIn(0, totalDays)
-        return limitCents * elapsed / totalDays
+        return java.math.BigInteger.valueOf(limitCents)
+            .multiply(java.math.BigInteger.valueOf(elapsed))
+            .divide(java.math.BigInteger.valueOf(totalDays)).longValueExact()
     }
 
     /** 周期账单的下一次到期日。 */
@@ -93,9 +95,11 @@ object KakeiboLogic {
      * 返回新状态；没有到期项时返回原状态（引用相等，调用方据此决定是否保存）。
      */
     fun generateDueRecurring(state: KakeiboState, today: LocalDate): KakeiboState {
-        if (state.recurring.none { !it.nextDue.isAfter(today) }) return state
+        val accountIds = state.accounts.map { it.id }.toSet()
+        if (state.recurring.none { it.accountId in accountIds && !it.nextDue.isAfter(today) }) return state
         val newTxs = mutableListOf<Transaction>()
         val updated = state.recurring.map { item ->
+            if (item.accountId !in accountIds) return@map item
             var due = item.nextDue
             var guard = 0
             while (!due.isAfter(today) && guard < 366) {

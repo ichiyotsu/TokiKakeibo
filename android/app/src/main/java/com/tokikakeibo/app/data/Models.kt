@@ -123,9 +123,9 @@ fun currencySymbol(code: String): String = when (code) {
 /** 把分格式化为带符号货币字符串，如 ¥1,234.56。纯函数，可测。 */
 fun formatMoney(cents: Long, currency: String = "CNY"): String {
     val sign = if (cents < 0) "-" else ""
-    val abs = kotlin.math.abs(cents)
-    val whole = String.format("%,d", abs / 100)
-    val frac = (abs % 100).toString().padStart(2, '0')
+    val abs = java.math.BigInteger.valueOf(cents).abs()
+    val whole = String.format("%,d", abs.divide(java.math.BigInteger.valueOf(100)))
+    val frac = abs.remainder(java.math.BigInteger.valueOf(100)).toString().padStart(2, '0')
     return "$sign${currencySymbol(currency)}$whole.$frac"
 }
 
@@ -133,9 +133,8 @@ fun formatMoney(cents: Long, currency: String = "CNY"): String {
 fun parseAmountToCents(text: String): Long? {
     val cleaned = text.trim().replace(",", "").replace("¥", "").replace("$", "")
     if (cleaned.isEmpty()) return null
-    val value = cleaned.toDoubleOrNull() ?: return null
-    if (value < 0) return null
-    return Math.round(value * 100)
+    if (!cleaned.matches(Regex("[0-9]+(\\.[0-9]{1,2})?"))) return null
+    return runCatching { cleaned.toBigDecimal().movePointRight(2).longValueExact() }.getOrNull()
 }
 
 /** 预置分类（原创命名与配色，功能分类参考常见记账应用与 Cashew 的分类模型）。 */

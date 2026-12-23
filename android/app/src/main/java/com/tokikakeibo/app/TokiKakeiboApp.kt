@@ -7,13 +7,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Add
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tokikakeibo.app.data.Account
 import com.tokikakeibo.app.data.BudgetConfig
@@ -56,11 +62,8 @@ import com.tokikakeibo.app.ui.StatsScreen
 import com.tokikakeibo.app.ui.TransactionsScreen
 import com.tokikakeibo.app.ui.TxEditor
 import com.tokikakeibo.app.ui.theme.BottomTab
-import com.tokikakeibo.app.ui.theme.GlassBottomBar
+import com.tokikakeibo.app.ui.theme.CodesignBottomBar
 import com.tokikakeibo.app.ui.theme.TokiKakeiboTheme
-import com.tokikakeibo.app.ui.theme.tokiGlassSurface
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -112,9 +115,9 @@ fun TokiKakeiboApp() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun KakeiboShell(state: KakeiboState, update: (KakeiboState) -> Unit) {
-    val hazeState = remember { HazeState() }
     var tab by remember { mutableIntStateOf(0) }
     var overlay by remember { mutableStateOf<Overlay>(Overlay.None) }
     val tabs = listOf(
@@ -125,27 +128,20 @@ private fun KakeiboShell(state: KakeiboState, update: (KakeiboState) -> Unit) {
     )
     val titles = listOf("TokiKakeibo", "流水", "预算", "我的")
 
-    Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
-        Column(Modifier.fillMaxSize()) {
-            // 顶部玻璃标题栏（强档磨砂，仅 chrome 使用）
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 10.dp)
-                    .tokiGlassSurface(hazeState, RoundedCornerShape(28.dp)),
-            ) {
-                Text(
-                    text = titles[tab],
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                )
-            }
-            // 内容区：24dp 页边距
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+    BackHandler(enabled = overlay != Overlay.None) { overlay = Overlay.None }
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = { TopAppBar(title = { Text(titles[tab]) }) },
+            bottomBar = { CodesignBottomBar(tabs, tab, { tab = it }) },
+            floatingActionButton = {
+                FloatingActionButton(onClick = { overlay = Overlay.EditTx(null) }) {
+                    Icon(Icons.Filled.Add, contentDescription = "记一笔")
+                }
+            },
+        ) { insets ->
+            androidx.compose.runtime.key(tab) {
                 Column(
-                    Modifier
-                        .fillMaxSize()
+                    Modifier.fillMaxSize().padding(insets)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 8.dp),
                 ) {
@@ -155,20 +151,10 @@ private fun KakeiboShell(state: KakeiboState, update: (KakeiboState) -> Unit) {
                         2 -> BudgetScreen(state, open = { overlay = it })
                         else -> MineScreen(state, update = update, open = { overlay = it })
                     }
-                    Box(Modifier.padding(bottom = 110.dp)) {}
+                    Box(Modifier.padding(bottom = 88.dp)) {}
                 }
             }
         }
-        // 悬浮玻璃底栏
-        GlassBottomBar(
-            hazeState = hazeState,
-            tabs = tabs,
-            selectedIndex = tab,
-            onSelect = { tab = it },
-            onAdd = { overlay = Overlay.EditTx(null) },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
-        )
-
         // 覆盖层（编辑器 / 二级页）：实色背景盖住主界面
         if (overlay != Overlay.None) {
             OverlayContent(
@@ -194,7 +180,8 @@ private fun OverlayContent(
     Box(
         Modifier
             .fillMaxSize()
-            .backgroundAsSurface(),
+            .backgroundAsSurface()
+            .safeDrawingPadding(),
     ) {
         when (overlay) {
             is Overlay.EditTx -> TxEditor(
@@ -232,6 +219,7 @@ private fun OverlayContent(
                             state.copy(
                                 accounts = state.accounts.filter { it.id != existing.id },
                                 transactions = state.transactions.filter { it.accountId != existing.id && it.toAccountId != existing.id },
+                                recurring = state.recurring.filter { it.accountId != existing.id },
                             ),
                         ); open(Overlay.Accounts)
                     }

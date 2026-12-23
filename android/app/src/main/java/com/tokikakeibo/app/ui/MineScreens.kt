@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Paid
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tokikakeibo.app.BuildConfig
 import com.tokikakeibo.app.Overlay
+import com.tokikakeibo.app.data.LocalBackup
 import com.tokikakeibo.app.data.CsvExport
 import com.tokikakeibo.app.data.KakeiboLogic
 import com.tokikakeibo.app.data.KakeiboState
@@ -60,7 +63,7 @@ fun MineScreen(
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+                        requireNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(csv.toByteArray(Charsets.UTF_8)) }
                     }.isSuccess
                 }
                 Toast.makeText(context, if (ok) "CSV 已导出" else "导出失败", Toast.LENGTH_SHORT).show()
@@ -68,6 +71,43 @@ fun MineScreen(
         }
     }
 
+    var pendingBackup by remember { mutableStateOf<String?>(null) }
+    var restoreState by remember { mutableStateOf<KakeiboState?>(null) }
+    val backupDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val contents = pendingBackup
+        pendingBackup = null
+        if (uri != null && contents != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { requireNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(contents.toByteArray(Charsets.UTF_8)) } }.isSuccess
+            }
+            Toast.makeText(context, if (ok) "完整备份已保存" else "备份失败", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val restoreDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                        val bytes = input.readNBytes(16 * 1024 * 1024 + 1)
+                        require(bytes.size <= 16 * 1024 * 1024)
+                        LocalBackup.decode(bytes.toString(Charsets.UTF_8))
+                    }
+                }
+            }
+            result.onSuccess { restoreState = it }.onFailure {
+                Toast.makeText(context, "备份文件无效或不受支持，原数据未改变", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    restoreState?.let { restored ->
+        AlertDialog(
+            onDismissRequest = { restoreState = null },
+            title = { Text("恢复全部账本？") },
+            text = { Text("备份包含 ${restored.transactions.size} 笔流水、${restored.accounts.size} 个账户，将替换当前全部本地账本及偏好。建议先保存当前完整备份。") },
+            confirmButton = { TextButton(onClick = { restoreState = null; update(restored) }) { Text("确认恢复") } },
+            dismissButton = { TextButton(onClick = { restoreState = null }) { Text("取消") } },
+        )
+    }
     Column(Modifier.fillMaxWidth()) {
         GroupContainer {
             GroupRow(
@@ -131,6 +171,23 @@ fun MineScreen(
             )
             GroupDivider()
             GroupRow(
+                icon = Icons.Filled.Download,
+                title = "完整账本备份",
+                description = "保存本地 JSON 文件，含账户、分类、预算、目标、借贷和周期账单",
+                onClick = {
+                    pendingBackup = LocalBackup.encode(state)
+                    backupDoc.launch("tokikakeibo-backup.json")
+                },
+            )
+            GroupDivider()
+            GroupRow(
+                icon = Icons.Filled.AccountBalanceWallet,
+                title = "从备份恢复",
+                description = "通过系统文件选择器导入完整备份；确认后才替换当前账本",
+                onClick = { restoreDoc.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+            )
+            GroupDivider()
+            GroupRow(
                 icon = Icons.Filled.Paid,
                 title = "数据存储",
                 description = "全部数据只保存在本机，不经过任何服务器",
@@ -141,13 +198,13 @@ fun MineScreen(
             GroupRow(
                 icon = Icons.Filled.Info,
                 title = "关于 TokiKakeibo",
-                description = "版本 ${BuildConfig.VERSION_NAME} · 设计基于 TokiUI / TokiMusicUI",
+                description = "版本 ${BuildConfig.VERSION_NAME} · 设计基于 Codesign Beta",
                 onClick = { open(Overlay.About) },
             )
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "生物识别锁、多币种自动汇率、Drive 备份在路线图中，见仓库 README。",
+            "生物识别锁、多币种自动汇率和自动云同步仍在路线图中。完整账本备份可手动保存。",
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
         )
@@ -241,7 +298,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Text("TokiKakeibo", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Toki 系列记账应用。功能模型参考 Cashew（预算 / 目标 / 借贷 / 周期账单 / 多账户），代码全部原创；界面按 TokiUI 0.2.0-beta1 与 TokiMusicUI 设计。",
+                "Toki 系列记账应用。功能模型参考 Cashew（预算 / 目标 / 借贷 / 周期账单 / 多账户），代码全部原创；界面按 Codesign Beta 与原生 Material 3 Expressive 设计。",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(8.dp))
