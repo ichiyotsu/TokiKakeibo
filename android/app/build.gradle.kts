@@ -4,7 +4,7 @@ plugins { alias(libs.plugins.android.application); alias(libs.plugins.kotlin.com
 // AGP 9 has built-in Kotlin support: the org.jetbrains.kotlin.android plugin must NOT be applied.
 // Release signing is driven by environment (TOKIKAKEIBO_KEYSTORE / TOKIKAKEIBO_STORE_PASSWORD /
 // TOKIKAKEIBO_KEY_ALIAS / TOKIKAKEIBO_KEY_PASSWORD), same pattern as TokiLearn/TokiMusic.
-// Without the env vars the release build falls back to the debug key so it always compiles.
+// Without the original release key, the release build remains unsigned; never fall back to a debug key.
 // No keystore is ever committed to this repo.
 val releaseKeystore: String? = System.getenv("TOKIKAKEIBO_KEYSTORE")
 
@@ -53,8 +53,8 @@ android {
         // TokiUI Android target is Android 16+ (minSdk 36), same as TokiStudio/TokiMusic/TokiLearn.
         minSdk = 36
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -67,7 +67,7 @@ android {
             }
         }
     }
-    buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") } }
+    buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.findByName("release") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true; buildConfig = true }
     sourceSets.named("main") {
