@@ -1,0 +1,64 @@
+name: Signed Android 0.1.1 candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  signed-candidate:
+    if: github.ref == 'refs/heads/feature/codesign-beta-kakeibo' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-37"
+      - name: Run unit tests
+        working-directory: android
+        run: bash gradlew --no-daemon testDebugUnitTest
+      - name: Build signed release (fail if signing secrets are absent)
+        working-directory: android
+        shell: bash
+        env:
+          TOKIKAKEIBO_KEYSTORE_BASE64: ${{ secrets.TOKIKAKEIBO_KEYSTORE_BASE64 }}
+          TOKIKAKEIBO_STORE_PASSWORD: ${{ secrets.TOKIKAKEIBO_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$TOKIKAKEIBO_KEYSTORE_BASE64" && test -n "$TOKIKAKEIBO_STORE_PASSWORD" || { echo "Required release signing secrets are missing." >&2; exit 1; }
+          umask 077
+          key_dir="$(mktemp -d "$RUNNER_TEMP/tokikakeibo-signing.XXXXXX")"
+          trap 'rm -f -- "$key_dir/release.p12"; rmdir -- "$key_dir"' EXIT
+          printf '%s' "$TOKIKAKEIBO_KEYSTORE_BASE64" | base64 --decode > "$key_dir/release.p12"
+          unset TOKIKAKEIBO_KEYSTORE_BASE64
+          export TOKIKAKEIBO_KEYSTORE="$key_dir/release.p12"
+          export TOKIKAKEIBO_KEY_ALIAS=tokikakeibo
+          export TOKIKAKEIBO_KEY_PASSWORD="$TOKIKAKEIBO_STORE_PASSWORD"
+          bash gradlew --no-daemon assembleRelease
+      - name: Verify signed artifact identity and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$bt/apksigner" && test -x "$bt/aapt"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee signature-verification.txt
+          grep -Fqx 'Number of signers: 1' signature-verification.txt
+          grep -Fqx 'Signer #1 certificate SHA-256 digest: 382f0da2c99871c67aa686af07db707e548d9ab2dc13f5e8a6a5d439d4796e3e' signature-verification.txt
+          "$bt/aapt" dump badging "$apk" | grep '^package:' | tee package-verification.txt
+          grep -F "name='com.tokikakeibo.app' versionCode='2' versionName='0.1.1'" package-verification.txt
+          mkdir signed-candidate
+          cp "$apk" signed-candidate/TokiKakeibo-0.1.1.apk
+          cp signature-verification.txt package-verification.txt signed-candidate/
+          cd signed-candidate
+          sha256sum TokiKakeibo-0.1.1.apk | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TokiKakeibo-0.1.1-SIGNED-VERIFIED-CANDIDATE
+          path: signed-candidate/
+          if-no-files-found: error
+          retention-days: 7
