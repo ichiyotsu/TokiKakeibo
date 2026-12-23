@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: kakeibo-codesign-candidate
+  cancel-in-progress: true
 jobs:
   debug:
     if: github.ref == 'refs/heads/feature/codesign-beta-kakeibo'
@@ -19,6 +22,19 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platforms;android-37.0 build-tools;37.0.0"
-      - name: Run unit tests and build debug APK
+      - name: Run unit tests and build debug and unsigned release
         working-directory: android
-        run: bash gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: bash gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
+
+      - name: Validate unsigned release candidate identity
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | head -1 | grep -F "package: name='com.tokikakeibo.app' versionCode='2' versionName='0.1.1'"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TokiKakeibo-0.1.1-UNSIGNED-NOT-FOR-INSTALL
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
