@@ -48,7 +48,7 @@ jobs:
           test -x "$bt/apksigner" && test -x "$bt/aapt"
           "$bt/apksigner" verify --verbose --print-certs "$apk" | tee signature-verification.txt
           grep -Fqx 'Number of signers: 1' signature-verification.txt
-          grep -Fqx 'Signer #1 certificate SHA-256 digest: 382f0da2c99871c67aa686af07db707e548d9ab2dc13f5e8a6a5d439d4796e3e' signature-verification.txt
+          grep -Fqx 'Signer #1 certificate SHA-256 digest: bea246f8eca8a0c222c7dc30cc58ace151476ad50c2c90db11c51e2cb63cd75f' signature-verification.txt
           "$bt/aapt" dump badging "$apk" | grep '^package:' | tee package-verification.txt
           grep -F "name='com.tokikakeibo.app' versionCode='2' versionName='0.1.1'" package-verification.txt
           mkdir signed-candidate
