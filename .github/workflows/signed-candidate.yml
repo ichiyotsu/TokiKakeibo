@@ -18,8 +18,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
-      - name: Install Android SDK
-        run: sdkmanager "platforms;android-37"
+        with:
+          packages: "platforms;android-37.0 build-tools;37.0.0"
       - name: Run unit tests
         working-directory: android
         run: bash gradlew --no-daemon testDebugUnitTest
@@ -47,7 +47,7 @@ jobs:
           set -euo pipefail
           apk=android/app/build/outputs/apk/release/app-release.apk
           test -s "$apk"
-          bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          bt="$ANDROID_HOME/build-tools/37.0.0"
           test -x "$bt/apksigner" && test -x "$bt/aapt"
           "$bt/apksigner" verify --verbose --print-certs "$apk" | tee signature-verification.txt
           grep -Fqx 'Number of signers: 1' signature-verification.txt
