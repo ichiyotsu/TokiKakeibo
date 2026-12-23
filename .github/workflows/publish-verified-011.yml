@@ -1,0 +1,80 @@
+name: Publish verified Kakeibo 0.1.1
+on:
+  push:
+    branches: [feature/codesign-beta-kakeibo]
+    paths: [.github/workflows/publish-verified-011.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-kakeibo-011
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'ichiyotsu/TokiKakeibo' && github.ref == 'refs/heads/feature/codesign-beta-kakeibo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.0 build-tools;37.0.0"
+      - name: Download the already verified signed candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=ichiyotsu/TokiKakeibo
+          gh api "repos/$repo/actions/artifacts/17637015302" --jq '.id == 17637015302 and .expired == false and .workflow_run.id == 51270326778 and .workflow_run.head_sha == "beeb179668559dfcc0d05bd9e443c361c5f87de5" and .digest == "sha256:a18ba438b07e66ee9f28208cff3fabbccee0205631ca630b38e7b8c8fb59f004"' | grep -qx true
+          gh run download 51270326778 --repo "$repo" --name TokiKakeibo-0.1.1-SIGNED-VERIFIED-CANDIDATE --dir candidate
+      - name: Verify package and signed APK once more
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=candidate/TokiKakeibo-0.1.1.apk
+          test -s "$apk"
+          printf '%s  %s\n' 9d87bacc26b1c47ad56055f2ba2228c39b02e66a5b447414f04bea1f5f82c7c6 "$apk" | sha256sum --check
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee signature.txt
+          grep -Fxq 'Number of signers: 1' signature.txt
+          grep -Fxq 'V2 Signer: certificate SHA-256 digest: bea246f8eca8a0c222c7dc30cc58ace151476ad50c2c90db11c51e2cb63cd75f' signature.txt
+          "$bt/aapt" dump badging "$apk" | grep "^package:" | grep -F "name='com.tokikakeibo.app' versionCode='2' versionName='0.1.1'"
+      - name: Create stable release pointing to verified source commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=ichiyotsu/TokiKakeibo
+          tag=v0.1.1
+          target=beeb179668559dfcc0d05bd9e443c361c5f87de5
+          for endpoint in "repos/$repo/git/ref/tags/$tag" "repos/$repo/releases/tags/$tag"; do
+            if gh api "$endpoint" >/dev/null 2>lookup.err; then
+              echo "Tag or release already exists; refusing to overwrite." >&2
+              exit 1
+            elif ! grep -Fq 'HTTP 404' lookup.err; then
+              echo "Could not establish tag or release absence." >&2
+              exit 1
+            fi
+          done
+          cat > release-notes.md <<'EOF'
+          **重要：本版更换了 Android 签名，但保留原包名。无法直接覆盖安装 0.1.0。请先在旧版导出并妥善备份账本，确认备份有效，再卸载旧版并安装 0.1.1。卸载会清除旧版应用本地数据。**
+          
+          - 引入 Codesign Beta，采用原生 Material 3 界面组件。
+          - 改进账目、预算与定期记录的金额计算和校验。
+          - 新增完整 JSON 账本备份与恢复，导入前校验并确认。
+          - 修复账户删除及关联定期记录处理，完善 CSV 导出和删除确认。
+          EOF
+          gh release create "$tag" candidate/TokiKakeibo-0.1.1.apk --repo "$repo" --target "$target" --title "TokiKakeibo 0.1.1" --notes-file release-notes.md --latest
+          gh api "repos/$repo/git/ref/tags/$tag" --jq '.object.sha' | grep -Fxq "$target"
+          gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,assets,url --jq '.isDraft == false and .isPrerelease == false and (.assets | length == 1) and .assets[0].name == "TokiKakeibo-0.1.1.apk"' | grep -Fxq true
+      - name: Verify the public release asset download
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 4 -o published.apk "https://github.com/ichiyotsu/TokiKakeibo/releases/download/v0.1.1/TokiKakeibo-0.1.1.apk"
+          printf '%s  %s\n' 9d87bacc26b1c47ad56055f2ba2228c39b02e66a5b447414f04bea1f5f82c7c6 published.apk | sha256sum --check
